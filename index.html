@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>번호표 대기 시스템</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; background: #f5f7fa; min-height: 100vh; }
+
+  header {
+    background: #fff;
+    border-bottom: 2px solid #e8edf2;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  header h1 { font-size: 1.2rem; font-weight: 700; color: #2d3748; }
+  .settings-btn {
+    background: #edf2f7; border: none; border-radius: 8px;
+    padding: 7px 14px; font-size: 0.85rem; cursor: pointer; color: #4a5568; font-weight: 600;
+  }
+  .settings-btn:hover { background: #e2e8f0; }
+
+  /* 설정 패널 */
+  .settings-panel {
+    background: #fff;
+    border-bottom: 2px solid #e8edf2;
+    padding: 16px 24px;
+    display: none;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  .settings-panel.open { display: flex; }
+  .group-setting { display: flex; flex-direction: column; gap: 6px; }
+  .group-setting label { font-size: 0.8rem; font-weight: 700; color: #718096; }
+  .group-setting .row { display: flex; align-items: center; gap: 8px; }
+  .group-setting input[type=number] {
+    width: 64px; padding: 6px 10px; border: 1.5px solid #e2e8f0;
+    border-radius: 8px; font-size: 0.95rem; text-align: center; color: #2d3748;
+  }
+  .group-setting input[type=number]:focus { outline: none; border-color: #90cdf4; }
+  .group-setting .hint { font-size: 0.75rem; color: #a0aec0; }
+  .apply-btn {
+    background: #4299e1; color: #fff; border: none; border-radius: 8px;
+    padding: 8px 20px; font-size: 0.9rem; font-weight: 700; cursor: pointer;
+  }
+  .apply-btn:hover { background: #3182ce; }
+
+  /* 구분선 */
+  .divider { width: 1px; background: #e2e8f0; height: 50px; }
+
+  /* 교사 호출 패널 */
+  .call-panel {
+    background: #fff;
+    margin: 16px 20px 8px;
+    border-radius: 14px;
+    padding: 16px 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .call-panel .label { font-size: 0.85rem; color: #718096; font-weight: 600; white-space: nowrap; }
+  .queue-preview { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-height: 36px; align-items: center; }
+  .q-chip {
+    background: #ebf8ff; color: #2b6cb0; border-radius: 20px;
+    padding: 4px 12px; font-size: 0.85rem; font-weight: 700; transition: all 0.2s;
+  }
+  .q-chip.first { background: #4299e1; color: #fff; transform: scale(1.1); }
+  .empty-q { color: #a0aec0; font-size: 0.85rem; }
+  .call-btn {
+    background: #4299e1; color: #fff; border: none;
+    padding: 10px 22px; border-radius: 10px; font-size: 1rem;
+    font-weight: 700; cursor: pointer; white-space: nowrap;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .call-btn:hover { background: #3182ce; }
+  .call-btn:active { transform: scale(0.97); }
+  .call-btn:disabled { background: #bee3f8; cursor: not-allowed; }
+
+  /* 현재 호출 알림 */
+  .now-calling {
+    margin: 0 20px 8px;
+    background: #276749;
+    color: #fff;
+    border-radius: 12px;
+    padding: 12px 20px;
+    font-size: 1rem;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    animation: fadeIn 0.3s ease;
+  }
+  .now-calling.show { display: flex; }
+  .now-calling .num-big { font-size: 2rem; background: #fff; color: #276749; border-radius: 10px; padding: 2px 16px; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:translateY(0); } }
+
+  /* 번호 그리드 */
+  .grid-wrap { padding: 4px 20px 24px; }
+  .group-label {
+    font-size: 0.8rem; font-weight: 700; color: #a0aec0;
+    margin: 12px 0 8px; letter-spacing: 0.05em;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: 10px;
+  }
+  .num-btn {
+    aspect-ratio: 1;
+    border: 2px solid #e2e8f0;
+    background: #fff;
+    border-radius: 14px;
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #4a5568;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    transition: all 0.15s;
+  }
+  .num-btn:hover:not(.waiting):not(.called) { border-color: #90cdf4; background: #ebf8ff; color: #2b6cb0; }
+  .num-btn.waiting { border-color: #f6ad55; background: #fffaf0; color: #c05621; }
+  .num-btn.called { border-color: #9ae6b4; background: #f0fff4; color: #276749; cursor: default; }
+  .rank-badge {
+    font-size: 0.6rem; font-weight: 700;
+    background: #f6ad55; color: #7b341e;
+    border-radius: 20px; padding: 1px 7px; min-width: 36px; text-align: center;
+  }
+  .called-badge { font-size: 0.6rem; font-weight: 700; color: #276749; }
+
+  .reset-btn {
+    display: block; margin: 0 auto 16px;
+    background: #fff; border: 1.5px solid #e2e8f0;
+    color: #718096; padding: 8px 24px; border-radius: 8px; font-size: 0.85rem; cursor: pointer;
+  }
+  .reset-btn:hover { background: #edf2f7; color: #4a5568; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📋 번호표 대기 시스템</h1>
+  <button class="settings-btn" onclick="toggleSettings()">⚙️ 번호 설정</button>
+</header>
+
+<!-- 번호 설정 패널 -->
+<div class="settings-panel" id="settingsPanel">
+  <div class="group-setting">
+    <label>👦 남학생</label>
+    <div class="row">
+      <input type="number" id="boyStart" value="1" min="1"> 번부터
+      <input type="number" id="boyCount" value="20" min="0"> 명
+    </div>
+    <span class="hint" id="boyHint">1번 ~ 20번</span>
+  </div>
+  <div class="divider"></div>
+  <div class="group-setting">
+    <label>👧 여학생</label>
+    <div class="row">
+      <input type="number" id="girlStart" value="41" min="1"> 번부터
+      <input type="number" id="girlCount" value="20" min="0"> 명
+    </div>
+    <span class="hint" id="girlHint">41번 ~ 60번</span>
+  </div>
+  <button class="apply-btn" onclick="applySettings()">적용</button>
+</div>
+
+<!-- 교사 호출 패널 -->
+<div class="call-panel">
+  <span class="label">🧑‍🏫 대기 순서</span>
+  <div class="queue-preview" id="queuePreview">
+    <span class="empty-q">대기 중인 학생이 없어요</span>
+  </div>
+  <button class="call-btn" id="callBtn" onclick="callNext()" disabled>다음 호출 ▶</button>
+</div>
+
+<div class="now-calling" id="nowCalling">
+  <span>📣 지금 호출:</span>
+  <span class="num-big" id="calledNum">-</span>
+  <span>번 학생, 앞으로 나오세요!</span>
+</div>
+
+<div class="grid-wrap">
+  <button class="reset-btn" onclick="resetAll()">🔄 초기화</button>
+  <div id="gridContainer"></div>
+</div>
+
+<script>
+  let groups = [
+    { label: '👦 남학생', start: 1, count: 20 },
+    { label: '👧 여학생', start: 41, count: 20 }
+  ];
+  let queue = [];
+  let called = new Set();
+
+  // live hints
+  ['boy','girl'].forEach(g => {
+    ['Start','Count'].forEach(f => {
+      document.getElementById(g+f).addEventListener('input', updateHints);
+    });
+  });
+
+  function updateHints() {
+    ['boy','girl'].forEach((g, i) => {
+      const s = parseInt(document.getElementById(g+'Start').value) || 1;
+      const c = parseInt(document.getElementById(g+'Count').value) || 0;
+      const hint = c > 0 ? `${s}번 ~ ${s+c-1}번` : '(없음)';
+      document.getElementById(g+'Hint').textContent = hint;
+    });
+  }
+
+  function toggleSettings() {
+    document.getElementById('settingsPanel').classList.toggle('open');
+  }
+
+  function applySettings() {
+    groups = [
+      { label: '👦 남학생', start: parseInt(document.getElementById('boyStart').value)||1, count: parseInt(document.getElementById('boyCount').value)||0 },
+      { label: '👧 여학생', start: parseInt(document.getElementById('girlStart').value)||41, count: parseInt(document.getElementById('girlCount').value)||0 }
+    ];
+    // remove queued/called numbers not in new set
+    const all = allNums();
+    queue = queue.filter(n => all.includes(n));
+    called = new Set([...called].filter(n => all.includes(n)));
+    document.getElementById('nowCalling').classList.remove('show');
+    buildGrid();
+    document.getElementById('settingsPanel').classList.remove('open');
+  }
+
+  function allNums() {
+    const nums = [];
+    groups.forEach(g => {
+      for (let i = 0; i < g.count; i++) nums.push(g.start + i);
+    });
+    return nums;
+  }
+
+  function buildGrid() {
+    const container = document.getElementById('gridContainer');
+    container.innerHTML = '';
+    groups.forEach(g => {
+      if (g.count === 0) return;
+      const lbl = document.createElement('div');
+      lbl.className = 'group-label';
+      lbl.textContent = g.label;
+      container.appendChild(lbl);
+      const grid = document.createElement('div');
+      grid.className = 'grid';
+      for (let i = 0; i < g.count; i++) {
+        const n = g.start + i;
+        const btn = document.createElement('button');
+        btn.className = 'num-btn';
+        btn.id = 'btn' + n;
+        btn.innerHTML = `<span>${n}</span>`;
+        btn.onclick = () => toggleQueue(n);
+        grid.appendChild(btn);
+      }
+      container.appendChild(grid);
+    });
+    refreshUI();
+  }
+
+  function toggleQueue(n) {
+    if (called.has(n)) return;
+    const idx = queue.indexOf(n);
+    if (idx === -1) queue.push(n);
+    else queue.splice(idx, 1);
+    refreshUI();
+  }
+
+  function callNext() {
+    if (!queue.length) return;
+    const n = queue.shift();
+    called.add(n);
+    document.getElementById('calledNum').textContent = n;
+    const nc = document.getElementById('nowCalling');
+    nc.classList.remove('show');
+    void nc.offsetWidth;
+    nc.classList.add('show');
+    playChime();
+    refreshUI();
+  }
+
+  function refreshUI() {
+    allNums().forEach(n => {
+      const btn = document.getElementById('btn' + n);
+      if (!btn) return;
+      const pos = queue.indexOf(n);
+      if (called.has(n)) {
+        btn.className = 'num-btn called';
+        btn.innerHTML = `<span>${n}</span><span class="called-badge">✓ 완료</span>`;
+      } else if (pos !== -1) {
+        btn.className = 'num-btn waiting';
+        btn.innerHTML = `<span>${n}</span><span class="rank-badge">${pos+1}번째 대기</span>`;
+      } else {
+        btn.className = 'num-btn';
+        btn.innerHTML = `<span>${n}</span>`;
+      }
+    });
+    const qp = document.getElementById('queuePreview');
+    qp.innerHTML = queue.length
+      ? queue.map((n,i) => `<span class="q-chip ${i===0?'first':''}">${n}번</span>`).join('')
+      : '<span class="empty-q">대기 중인 학생이 없어요</span>';
+    document.getElementById('callBtn').disabled = !queue.length;
+  }
+
+  function resetAll() {
+    queue = []; called = new Set();
+    document.getElementById('nowCalling').classList.remove('show');
+    buildGrid();
+  }
+
+  function playChime() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.type = 'sine'; osc.frequency.value = freq;
+        const t = ctx.currentTime + i * 0.18;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.35, t+0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, t+0.35);
+        osc.start(t); osc.stop(t+0.35);
+      });
+    } catch(e) {}
+  }
+
+  buildGrid();
+  updateHints();
+</script>
+</body>
+</html>
